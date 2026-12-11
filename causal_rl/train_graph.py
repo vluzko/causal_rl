@@ -2,6 +2,7 @@
 
 from enum import Enum
 from pathlib import Path
+from tempfile import mkdtemp
 
 import lightning as L
 import typer
@@ -44,7 +45,11 @@ def main(
     project: str = "causal_rl",
 ):
     """Train a supervised predictor on the named environment."""
-    logger = WandbLogger(project=project, config=locals()) if wandb else True
+    logger = (
+        WandbLogger(project=project, save_dir=mkdtemp(), config=locals())
+        if wandb
+        else True
+    )
     L.seed_everything(seed)
     environment = env_map[env.value](num_obj=num_obj)
     data = CausalDataModule(
