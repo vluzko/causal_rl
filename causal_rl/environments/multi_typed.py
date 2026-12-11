@@ -135,7 +135,6 @@ class MultiTyped(CausalEnv):
             state: The full
             save_path: Path to save the image to.
         """
-        colors = ["b", "g", "r", "c", "m", "y", "k"]
         pos = state[:, :2]
         momenta = state[:, 2:]
         fig, ax = plt.subplots(figsize=(6, 6))
@@ -147,7 +146,7 @@ class MultiTyped(CausalEnv):
             circle = plt.Circle(
                 (pos[i, 0], pos[i, 1]), radius=self.radii[i], edgecolor="b"
             )
-            label = ax.annotate(
+            ax.annotate(
                 "{}".format(i), xy=(pos[i, 0], pos[i, 1]), fontsize=8, ha="center"
             )
             # Plot the momentum
@@ -158,7 +157,7 @@ class MultiTyped(CausalEnv):
             circle = plt.Rectangle(
                 (pos[i, 0], pos[i, 1]), self.radii[i], self.radii[i], edgecolor="b"
             )
-            label = ax.annotate(
+            ax.annotate(
                 "{}".format(i), xy=(pos[i, 0], pos[i, 1]), fontsize=8, ha="center"
             )
             # Plot the momentum

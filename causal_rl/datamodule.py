@@ -8,6 +8,7 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset
 
 from causal_rl import utils
+from causal_rl.configurable import configurable
 from causal_rl.environments.causal_env import CausalEnv
 
 
@@ -19,6 +20,7 @@ def transitions(states: np.ndarray, graphs: np.ndarray) -> tuple[torch.Tensor, .
     )
 
 
+@configurable
 class CausalDataModule(L.LightningDataModule):
     """Serves (state, graph, next_state) batches from sampled or cached rollouts.
 

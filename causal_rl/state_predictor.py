@@ -5,6 +5,7 @@ from torch import nn
 from torch.nn import LeakyReLU
 
 from causal_rl import utils
+from causal_rl.configurable import configurable
 
 
 class DiscretePredictor(nn.Module):
@@ -54,9 +55,6 @@ class DiscretePredictor(nn.Module):
 
     def forward(self, state: torch.Tensor, edges: torch.Tensor):
         batch_size = state.shape[0]
-        # The indices of the nonzero edges in the flattened node pairs matrix.
-        edge_indices = torch.nonzero(edges, as_tuple=False)
-
         sources = state[:, self.source_indices]
         targets = state[:, self.target_indices]
 
@@ -81,6 +79,7 @@ class DiscretePredictor(nn.Module):
         return output.view(batch_size, -1, self.obj_dim)
 
 
+@configurable
 class WeightedPredictor(nn.Module):
     """Predict the next state using the binomial distribution on each edge."""
 

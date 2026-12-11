@@ -12,11 +12,19 @@ from torch.optim.optimizer import Optimizer
 from torch.utils.data import DataLoader, Dataset
 from torch.utils.tensorboard import SummaryWriter
 
+from causal_rl.config import DATA, MODELS, PLOTS
 from causal_rl.environments import CausalEnv, HardSpheres, Mujoco, MultiTyped, WithTypes
 from causal_rl.graph_predictor import ConvLinkPredictor, FullyConnectedPredictor
 from causal_rl.model import GraphAndMessages, NaivePredictor
 from causal_rl.state_predictor import DiscretePredictor, WeightedPredictor
-from causal_rl.utils import load_sim, plot_coll_loss, plot_exploration, plot_state_loss
+from causal_rl.utils import (
+    load_sim,
+    plot_coll_loss,
+    plot_display,
+    plot_exploration,
+    plot_grad,
+    plot_state_loss,
+)
 
 ENVIRONMENT_MAP = {
     "bouncing_balls": HardSpheres,
@@ -360,9 +368,6 @@ class NaiveModel(Experiment):
                 s_opt.zero_grad()
 
                 # Store everything
-                batch_norm = torch.norm(
-                    (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
-                )
                 losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
@@ -528,7 +533,6 @@ class FullArch(Experiment):
         true_collisions: List[torch.Tensor] = []
 
         # The gradients of the graph predictor at each step
-        graph_gradients: List[List[float]] = []
 
         for e in range(self.epochs):
             print("Epoch: {}".format(e))
@@ -614,9 +618,6 @@ class FullArch(Experiment):
                     pred_adj_matrix_probabilities
                 )
                 true_collisions.append(true_graph_batch)
-                batch_norm = torch.norm(
-                    (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
-                )
                 losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
@@ -715,16 +716,12 @@ class FullArch(Experiment):
                 state_pred, true_state_batch, reduction="none"
             ).view(mini_batch_size, -1)
             batch_loss = loss.sum(dim=1) / loss.shape[1]
-            mean_loss = batch_loss.mean()
 
             # Store everything
             pred_collisions[storage_index : storage_index + mini_batch_size] = (
                 pred_adj_matrix_probabilities
             )
             true_collisions.append(true_graph_batch)
-            batch_norm = torch.norm(
-                (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
-            )
             losses[storage_index : storage_index + mini_batch_size] = (
                 batch_loss.detach()
             )
@@ -1132,7 +1129,6 @@ class FullModel(Experiment):
         true_collisions: List[torch.Tensor] = []
 
         # The gradients of the graph predictor at each step
-        graph_gradients: List[List[float]] = []
 
         for e in range(self.epochs):
             print("Epoch: {}".format(e))
@@ -1333,7 +1329,6 @@ def w_v(steps: int = 3000):
 def naive_pred(steps: int = 3000, lr: float = 0.01, epochs: int = 10):
     """Run a non-causal model to predict states"""
     env = HardSpheres(num_obj=15, width=250)
-    folder = "naive"
     exp = NaiveModel(env, steps, lr, epochs=epochs)
 
     losses, _ = exp.run()

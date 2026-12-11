@@ -137,16 +137,14 @@ def state_to_source_sink_indices(n: int) -> Tuple[torch.Tensor, torch.Tensor]:
         If we have 3 nodes, output will be:
             [0, 0, 1, 1, 2, 2], [1, 2, 0, 2, 0, 1]
     """
-    right_indices = torch.zeros(n * (n - 1), dtype=torch.long, device=config.DEVICE)
+    right_indices = torch.zeros(n * (n - 1), dtype=torch.long)
     for i in range(n):
         place = 0
         for j in range(n):
             if i != j:
                 right_indices[(i * (n - 1)) + place] = j
                 place += 1
-    left_indices = torch.repeat_interleave(torch.arange(n), n - 1, dim=0).to(
-        config.DEVICE
-    )
+    left_indices = torch.repeat_interleave(torch.arange(n), n - 1, dim=0)
     return left_indices, right_indices
 
 

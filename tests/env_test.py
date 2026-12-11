@@ -1,4 +1,4 @@
-from causal_rl.environments import HardSpheres
+from causal_rl.environments import HardSpheres, Torus
 
 
 def test_hard_spheres():
@@ -15,4 +15,4 @@ def test_nri_hard_spheres():
 
 def test_dense_env():
     env = Torus(5)
-    data = env.generate_data(100)
+    env.generate_data(100)
