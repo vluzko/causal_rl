@@ -1,20 +1,19 @@
-from genericpath import exists
-import numpy as np
-import matplotlib.pyplot as plt
 import multiprocessing
-import torch
-
-from scipy.spatial import distance
-from einops import rearrange
-from functools import partial
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
-from torch.utils.data.dataset import TensorDataset
-from torch.utils.data import DataLoader
-from typing import Optional, Tuple, Dict, Any, Union
+from typing import Any, Dict, Optional, Tuple, Union
 
-from causal_rl.environments import CausalEnv
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
+from einops import rearrange
+from scipy.spatial import distance
+from torch.utils.data import DataLoader
+from torch.utils.data.dataset import TensorDataset
+
 from causal_rl.config import DATA, DEVICE
+from causal_rl.environments import CausalEnv
 
 
 @contextmanager
@@ -90,49 +89,6 @@ class NRISimPhysics(CausalEnv):
     ) -> Union[np.ndarray, torch.Tensor]:
         return rearrange(feature, "ts d n -> ts n d")
 
-    def graph_predictor_dataloader(
-        self,
-        length: int,
-        batch_size: int,
-        num_process: int = 1,
-        num_sims: int = 1,
-        set_max_min: bool = True,
-        attention: bool = False,
-        upsample: bool = False,
-    ) -> DataLoader:
-        assert length % 2 == 0
-
-        loc, vel, edge = self.multi_proc_sample_trajectory(
-            length,
-            num_sims,
-            num_process,
-            {"sample_freq": 1, "set_max_min": set_max_min},
-        )
-
-        # Concat position and velocity together into DOF
-        feature = np.concatenate([loc, vel], axis=2)
-
-        # Make time the first axis, group batch and time together
-        feature = rearrange(feature, "s t d n -> (t s) d n")
-        edge = rearrange(edge, "s t d n -> (t s) d n")
-        if attention:
-            feature = self.arrange_for_attn(feature)
-        else:
-            feature = rearrange(feature, "ts d n -> ts (d n)")
-
-        if upsample:
-            # The indices of the states that have a non empty graph
-            indices = np.unique(np.nonzero(edge)[0])
-            feature = feature[indices]
-            edge = edge[indices]
-
-        feature = torch.tensor(feature, dtype=torch.float32).to(DEVICE)
-        target = torch.tensor(edge, dtype=torch.float32).to(DEVICE)
-
-        train_data = TensorDataset(feature, target)
-        train_data_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
-        return train_data_loader
-
     def next_state_dataloader(
         self,
         length: int,
@@ -178,49 +134,6 @@ class NRISimPhysics(CausalEnv):
         train_data_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
         return train_data_loader
 
-    def generate_data(
-        self,
-        length: int,
-        batch_size: int = 64,
-        num_sims: int = 1,
-        num_process: int = 1,
-        config_dict: Dict[str, Any] = {"set_max_min": True},
-    ):  # type: ignore
-        states_path = self.run_folder(length) / "states.tch"
-        edges_path = self.run_folder(length) / "edges.tch"
-        if self.use_cache and states_path.is_file() and edges_path.is_file():
-            states = torch.load(str(states_path)).to(DEVICE)
-            edges = torch.load(str(edges_path)).to(DEVICE)
-        else:
-            loc, vel, edges = self.multi_proc_sample_trajectory(
-                length, num_sims, num_process, config_dict
-            )
-            num_atoms = loc.shape[3]
-
-            # Reshape to: [num_sims, num_atoms, num_timesteps, num_dims]
-            states_np = np.concatenate([loc, vel], axis=2)
-            states_np = rearrange(states_np, "s t d a -> (s t) a d")
-            edges_np = np.reshape(edges, [-1, num_atoms**2])
-            edges_np = np.array((edges_np + 1) / 2, dtype=np.int64)
-
-            states = torch.from_numpy(states_np).float().to(DEVICE)
-            edges = torch.from_numpy(edges_np).float().to(DEVICE)
-
-            # Exclude self edges
-            off_diag_idx = np.ravel_multi_index(
-                np.where(np.ones((num_atoms, num_atoms)) - np.eye(num_atoms)),
-                [num_atoms, num_atoms],
-            )
-            edges = edges[:, off_diag_idx]
-            torch.save(states, states_path)
-            torch.save(edges, edges_path)
-
-        train_data = TensorDataset(states[:-1], edges[:-1], states[1:])
-
-        train_data_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
-
-        return train_data_loader
-
 
 class HardSpheres(NRISimPhysics):
     num_dim = 4
@@ -259,18 +172,18 @@ class HardSpheres(NRISimPhysics):
 
         pos_scale = self.width - self.radius * 2
 
-        x_pos = np.random.rand(self.num_obj, 1) * pos_scale + self.radius
-        y_pos = np.random.rand(self.num_obj, 1) * pos_scale + self.radius
-        x_vel = np.random.rand(self.num_obj, 1) * 400 - 200
-        y_vel = np.random.rand(self.num_obj, 1) * 400 - 200
+        x_pos = np.random.rand(self.num_obj) * pos_scale + self.radius
+        y_pos = np.random.rand(self.num_obj) * pos_scale + self.radius
+        x_vel = np.random.rand(self.num_obj) * 400 - 200
+        y_vel = np.random.rand(self.num_obj) * 400 - 200
 
         for i in range(self.num_obj):
             mass = self.masses[i]
             radius = self.radii[i]
             moment = pymunk.moment_for_circle(mass, 0, radius, (0, 0))
             body = pymunk.Body(mass, moment)
-            body.position = (x_pos[i], y_pos[i])
-            body.velocity = (x_vel[i], y_vel[i])
+            body.position = (float(x_pos[i]), float(y_pos[i]))
+            body.velocity = (float(x_vel[i]), float(y_vel[i]))
             shape = pymunk.Circle(body, radius, (0, 0))
             shape.elasticity = 1.0
             self.space.add(body, shape)
@@ -286,7 +199,7 @@ class HardSpheres(NRISimPhysics):
 
         for line in static_lines:
             line.elasticity = 1.0
-        self.space.add(static_lines)
+        self.space.add(*static_lines)
         return self.get_state()
 
     def get_state(self) -> Tuple[np.ndarray, np.ndarray]:
@@ -346,10 +259,14 @@ class HardSpheres(NRISimPhysics):
         pos = state[:, :2]
         momenta = state[:, 2:]
         _, ax = plt.subplots(figsize=(6, 6))
-        box = plt.Rectangle((0, 0), self.width, self.width, linewidth=5, edgecolor="k", facecolor="none")  # type: ignore
+        box = plt.Rectangle(
+            (0, 0), self.width, self.width, linewidth=5, edgecolor="k", facecolor="none"
+        )  # type: ignore
         ax.add_patch(box)
         for i in range(len(pos)):
-            circle = plt.Circle((pos[i, 0], pos[i, 1]), radius=self.radii[i], edgecolor="b")  # type: ignore
+            circle = plt.Circle(
+                (pos[i, 0], pos[i, 1]), radius=self.radii[i], edgecolor="b"
+            )  # type: ignore
             _label = ax.annotate(
                 "{}".format(i), xy=(pos[i, 0], pos[i, 1]), fontsize=8, ha="center"
             )
@@ -386,6 +303,11 @@ class HardSpheres(NRISimPhysics):
             collisions[t][collided] = 1
 
         return collisions
+
+    def rollout(self, length: int) -> Tuple[np.ndarray, np.ndarray]:
+        locs, vels = self.generate_positions(length + 1)
+        locs, vels = locs[:-1], vels[:-1]
+        return np.concatenate([locs, vels], axis=2), self.detect_collisions(locs)
 
     def sample_trajectory(
         self, T: int, config_dict: Dict[str, Any]
@@ -454,3 +376,7 @@ class DenseEnv(NRISimPhysics):
         vels = states[:, :, 2:]
         edges = np.array(graphs)
         return locs, vels, edges
+
+    def rollout(self, length: int) -> Tuple[np.ndarray, np.ndarray]:
+        locs, vels, edges = self.sample_trajectory(length, {})
+        return np.concatenate([locs, vels], axis=2), edges

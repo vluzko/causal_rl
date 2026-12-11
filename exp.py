@@ -1,22 +1,22 @@
-import numpy as np
-import torch
-
-from fire import Fire
-from matplotlib import pyplot as plt
 from pathlib import Path
 from random import sample
-from torch import optim, distributions
-from torch.optim.optimizer import Optimizer
-from torch.nn import functional
-from torch.utils.tensorboard import SummaryWriter
-from torch.utils.data import Dataset, DataLoader
-from typing import Tuple, List, Union, Set
+from typing import List, Set, Tuple, Union
 
-from causal_rl.environments import CausalEnv, HardSpheres, MultiTyped, WithTypes, Mujoco
-from causal_rl.graph_predictor import FullyConnectedPredictor, ConvLinkPredictor
+import numpy as np
+import torch
+from fire import Fire
+from matplotlib import pyplot as plt
+from torch import distributions, optim
+from torch.nn import functional
+from torch.optim.optimizer import Optimizer
+from torch.utils.data import DataLoader, Dataset
+from torch.utils.tensorboard import SummaryWriter
+
+from causal_rl.environments import CausalEnv, HardSpheres, Mujoco, MultiTyped, WithTypes
+from causal_rl.graph_predictor import ConvLinkPredictor, FullyConnectedPredictor
+from causal_rl.model import GraphAndMessages, NaivePredictor
 from causal_rl.state_predictor import DiscretePredictor, WeightedPredictor
-from causal_rl.model import NaivePredictor, GraphAndMessages
-from causal_rl.utils import plot_exploration, plot_coll_loss, plot_state_loss, load_sim
+from causal_rl.utils import load_sim, plot_coll_loss, plot_exploration, plot_state_loss
 
 ENVIRONMENT_MAP = {
     "bouncing_balls": HardSpheres,
@@ -212,7 +212,6 @@ graph_predictor_map = {
 
 
 class Experiment:
-
     name = ""
 
     def __init__(self, env, steps: int = 100, lr: float = 0.001, gen_new: bool = False):
@@ -364,9 +363,7 @@ class NaiveModel(Experiment):
                 batch_norm = torch.norm(
                     (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
                 )
-                losses[
-                    storage_index : storage_index + mini_batch_size
-                ] = (
+                losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
                 # self.writer.add_scalar('State L2 Loss', mean_loss.item(), storage_index)
@@ -613,16 +610,14 @@ class FullArch(Experiment):
                 self.backprop(g_opt, s_opt)
 
                 # Store everything
-                pred_collisions[
-                    storage_index : storage_index + mini_batch_size
-                ] = pred_adj_matrix_probabilities
+                pred_collisions[storage_index : storage_index + mini_batch_size] = (
+                    pred_adj_matrix_probabilities
+                )
                 true_collisions.append(true_graph_batch)
                 batch_norm = torch.norm(
                     (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
                 )
-                losses[
-                    storage_index : storage_index + mini_batch_size
-                ] = (
+                losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
                 self.writer.add_scalar(
@@ -723,16 +718,16 @@ class FullArch(Experiment):
             mean_loss = batch_loss.mean()
 
             # Store everything
-            pred_collisions[
-                storage_index : storage_index + mini_batch_size
-            ] = pred_adj_matrix_probabilities
+            pred_collisions[storage_index : storage_index + mini_batch_size] = (
+                pred_adj_matrix_probabilities
+            )
             true_collisions.append(true_graph_batch)
             batch_norm = torch.norm(
                 (true_state_batch - state_pred).view(mini_batch_size, -1), dim=1
             )
-            losses[
-                storage_index : storage_index + mini_batch_size
-            ] = batch_loss.detach()
+            losses[storage_index : storage_index + mini_batch_size] = (
+                batch_loss.detach()
+            )
         collision_losses, full_coll_losses = self.collision_losses(
             true_collisions, pred_collisions
         )
@@ -1196,13 +1191,11 @@ class FullModel(Experiment):
                 opt.zero_grad()
 
                 # Store everything
-                pred_collisions[
-                    storage_index : storage_index + mini_batch_size
-                ] = pred_adj_matrix_probabilities
+                pred_collisions[storage_index : storage_index + mini_batch_size] = (
+                    pred_adj_matrix_probabilities
+                )
                 true_collisions.append(true_graph_batch)
-                losses[
-                    storage_index : storage_index + mini_batch_size
-                ] = (
+                losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
                 self.writer.add_scalar(

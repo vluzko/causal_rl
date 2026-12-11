@@ -1,12 +1,12 @@
+from pathlib import Path
+from typing import Any, Tuple, Union
+
 import numpy as np
 import torch
-
 from matplotlib import pyplot as plt
-from pathlib import Path
 from torch.nn import functional as F
-from typing import Tuple, Union, Any
 
-from causal_rl import tracker, config
+from causal_rl import config, tracker
 
 
 def get_tracker(keyword: config.TrackerKey, project_name: str, config: Any):
@@ -180,52 +180,19 @@ def flattened_upper_adj_to_adj_indices(n: int) -> Tuple[torch.Tensor, torch.Tens
     return sources.to(config.DEVICE), sinks.to(config.DEVICE)
 
 
-def store_sim(env, steps) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Run and store a simulation of the given environment."""
-    env_name = env.name
-    env_size = env.num_obj
-    states, rewards = env.generate_data(length=steps)
-    collisions = env.detect_collisions(states)
-
-    s_path = config.DATA / "{}_{}_{}_states.npy".format(env_name, env_size, steps)
-    c_path = config.DATA / "{}_{}_{}_graphs.npy".format(env_name, env_size, steps)
-    r_path = config.DATA / "{}_{}_{}_rewards.npy".format(env_name, env_size, steps)
-
-    config.DATA.mkdir(parents=True, exist_ok=True)
-
-    np.save(s_path.open("wb"), states)
-    np.save(c_path.open("wb"), collisions)
-    np.save(r_path.open("wb"), rewards)
-    return states, collisions, rewards
+def sample_rollouts(
+    env, length: int, num_rollouts: int
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Sample states (rollouts, length, num_obj, obj_dim) and graphs (rollouts, length, num_obj, num_obj)."""
+    states, graphs = zip(*(env.rollout(length) for _ in range(num_rollouts)))
+    return np.stack(states), np.stack(graphs)
 
 
-def load_sim(
-    env, steps: int, gen_new: bool = False
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Load a simulation of the given environment with the given number of steps.
-    If no such simulation exists or gen_new is True, then a new simulation is run.
-    """
-    if gen_new:
-        store_sim(env, steps)
-
-    env_name = env.name
-    env_size = env.num_obj
-    s_path = config.DATA / "{}_{}_{}_states.npy".format(env_name, env_size, steps)
-    c_path = config.DATA / "{}_{}_{}_graphs.npy".format(env_name, env_size, steps)
-    r_path = config.DATA / "{}_{}_{}_rewards.npy".format(env_name, env_size, steps)
-
-    if not (s_path.exists() and c_path.exists()):
-        states, graphs, rewards = store_sim(env, steps)
-    else:
-        states = np.load(s_path.open("rb"))
-        graphs = np.load(c_path.open("rb"))
-        rewards = np.load(r_path.open("rb"))
-
-    t_states = torch.from_numpy(states).float().to(config.DEVICE)
-    t_graphs = torch.from_numpy(graphs).float().to(config.DEVICE)
-    t_rewards = torch.from_numpy(rewards).float().to(config.DEVICE)
-
-    return t_states, t_graphs, t_rewards
+def store_sim(env, length: int, num_rollouts: int, path: Path):
+    """Sample rollouts of the environment and store them in an .npz file."""
+    states, graphs = sample_rollouts(env, length, num_rollouts)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, states=states, graphs=graphs)
 
 
 def plot_exploration(

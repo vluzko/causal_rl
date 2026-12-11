@@ -1,15 +1,12 @@
-"""Algorithms for predicting the causal diagram governing an environment at a particular time step.
+"""Algorithms for predicting the causal diagram governing an environment at a particular time step."""
 
-"""
+from typing import List, Optional, Tuple
+
 import numpy as np
 import torch
-
 from einops import rearrange
-from gym import Space
-from torch import nn, optim
+from torch import nn
 from torch.nn import functional as F
-from typing import Tuple, List, Optional
-
 
 from causal_rl import utils
 
@@ -180,9 +177,9 @@ class FullyConnectedPredictor(Localizable):
             self.layers: nn.Module = nn.Sequential(*layers)
         else:
             unconstrained = nn.Sequential(*layers)
-            assert (
-                self.location_indices is not None
-            ), "For a local predictor you must pass location indices."
+            assert self.location_indices is not None, (
+                "For a local predictor you must pass location indices."
+            )
             self.layers = LocalOnly(
                 self.num_obj, unconstrained, self.location_indices, self.max_distance
             )
@@ -252,9 +249,9 @@ class ConvLinkPredictor(Localizable):
             self.module: nn.Module = nn.Sequential(*layers)
         else:
             unconstrained = nn.Sequential(*layers)
-            assert (
-                self.location_indices is not None
-            ), "For a local predictor you must pass location indices."
+            assert self.location_indices is not None, (
+                "For a local predictor you must pass location indices."
+            )
             self.module = LocalOnly(
                 self.num_obj, unconstrained, self.location_indices, self.max_distance
             )

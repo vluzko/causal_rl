@@ -1,9 +1,8 @@
-from einops import rearrange
+from typing import List, Tuple
+
 import torch
 from torch import nn
-from torch.nn import Sequential, Linear, LeakyReLU, functional as F
-
-from typing import Tuple, List
+from torch.nn import LeakyReLU
 
 from causal_rl import utils
 
@@ -120,24 +119,29 @@ class WeightedPredictor(nn.Module):
         final_layers.append(nn.Linear(final_widths[-1], self.obj_dim))
 
         self.final = nn.Sequential(*final_layers)
-        self.target_indices, self.source_indices = utils.state_to_source_sink_indices(
+        target_indices, source_indices = utils.state_to_source_sink_indices(
             self.num_obj
         )
+        self.register_buffer("target_indices", target_indices)
+        self.register_buffer("source_indices", source_indices)
 
     def forward(self, state: torch.Tensor, probs: torch.Tensor) -> torch.Tensor:
         """Pass messages.
 
         Args:
             state: The state batch. Should have shape (batch_size x num_obj x obj_dim)
-            probs: The probabilities of edges between all objects. Should have shape (batch_size x (num_obj * (num_obj - 1)))
+            probs: The probabilities of edges between all objects. Either an adjacency matrix (batch_size x num_obj x num_obj)
+                with entry (i, j) the influence of i on j, or its off-diagonal entries (batch_size x (num_obj * (num_obj - 1)))
         """
         batch_size = state.shape[0]
+        if probs.dim() == 3:
+            probs = probs[:, self.source_indices, self.target_indices]
         # The graph is fully connected, so we have a slightly weird architecture.
         target_node_states = state[:, self.target_indices, :]
         source_node_states = state[:, self.source_indices, :]
 
         # Each row is a pair [target_node, source_node].
-        batch = torch.cat((target_node_states, source_node_states), dim=1)
+        batch = torch.cat((target_node_states, source_node_states), dim=2)
 
         # Pass messages from source nodes to target nodes.
         messages = self.msg(batch.view(-1, self.obj_dim * 2)).view(

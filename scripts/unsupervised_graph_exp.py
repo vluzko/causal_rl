@@ -1,6 +1,6 @@
 from fire import Fire
 
-from causal_rl import model, train, tracker, config, graph_predictor, utils
+from causal_rl import config, graph_predictor, model, tracker, train, utils
 from causal_rl.environments import env_map
 from causal_rl.environments.nri_envs import HardSpheres
 

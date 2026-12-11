@@ -1,11 +1,7 @@
-import gym
-import matplotlib as mpl
-import matplotlib.pyplot as plt
-import numpy as np
+from typing import Optional, Tuple
 
-from gym import Env
-from scipy.spatial import distance
-from typing import Optional, Tuple, Any
+import gym
+import numpy as np
 
 from causal_rl.environments import CausalEnv
 

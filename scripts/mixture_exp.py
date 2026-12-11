@@ -1,9 +1,8 @@
-import torch
 import numpy as np
-
+import torch
 from matplotlib import pyplot as plt
 
-from causal_rl import mixture_model, environments, model
+from causal_rl import environments, mixture_model, model
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 

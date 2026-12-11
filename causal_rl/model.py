@@ -1,10 +1,11 @@
 """A full state model."""
-from einops import rearrange
+
+from typing import List, Tuple
+
 import torch
+from einops import rearrange
 from torch import nn
 from torch.nn import functional as F
-
-from typing import Tuple, List
 
 from causal_rl import utils
 
@@ -37,6 +38,19 @@ class LocalRepresentation(nn.Module):
     ) -> Tuple[torch.Tensor, ...]:
         """Compute all losses."""
         raise NotImplementedError
+
+
+class GraphThenState(nn.Module):
+    """Predict the graph from state, then the next state from state and predicted graph."""
+
+    def __init__(self, graph_predictor: nn.Module, state_predictor: nn.Module):
+        super().__init__()
+        self.graph_predictor = graph_predictor
+        self.state_predictor = state_predictor
+
+    def forward(self, inputs: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        graph = self.graph_predictor(inputs)
+        return graph, self.state_predictor(inputs, graph)
 
 
 class NaivePredictor(nn.Module):
@@ -161,7 +175,9 @@ class GumbelVAE(LocalRepresentation):
             self.fc4, nn.ReLU(), self.fc5, nn.ReLU(), self.fc6, nn.ReLU()
         )
 
-    def forward(self, inputs: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:  # type: ignore
+    def forward(
+        self, inputs: torch.Tensor
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:  # type: ignore
         """
 
         Args:

@@ -21,9 +21,13 @@ Data goes in `data/`. Logs go in `logs/`. Plots go in `plots/`. Most likely this
 `exp.py` contains scripts for running several different experiments. Output is stored in `plots` and `runs`.
 
 ## Installation
-All tests are being performed with Python 3.8.5. You will need at least Python 3.6 to handle the type annotations.
+Requires [uv](https://docs.astral.sh/uv/). The pinned dependencies are tested with Python 3.14.
 
 You will need all the dependencies for [PyTorch](https://pytorch.org/get-started/locally/), particularly a CUDA-enabled GPU. The code *may* work on a CPU, but it will be very slow and it's untested.
 
-* Run `pip install -r requirements.txt`
-* Run `pip install .`
+* Run `uv sync`
+
+## Development
+* Lint and format: `uv run ruff check .` and `uv run ruff format .`
+* Type check: `uv run pyright`
+* Test: `uv run pytest`

@@ -3,23 +3,16 @@
 Algorithms implemented as classes since there are a variety of slight variations.
 """
 
+from typing import List, Tuple
+
 import numpy as np
 import torch
-
-from itertools import product
-from matplotlib import pyplot as plt
-from pathlib import Path
-from random import sample
-from torch import optim, distributions
-from torch.optim.optimizer import Optimizer
+from torch import optim
 from torch.nn import functional
-from torch.utils.data import Dataset, DataLoader
-from typing import Tuple, List
+from torch.utils.data import DataLoader
 
-from causal_rl.environments import CausalEnv
 from causal_rl.model import LocalRepresentation
 from causal_rl.tracker import Tracker
-
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
@@ -131,7 +124,9 @@ class TrainNormal:
 
                 # L1 regularization for the graph predictor
                 if self.reg_param > 0:
-                    l1_reg = self.reg_param * torch.norm(pred_adj_matrix_probabilities, p=1)  # type: ignore
+                    l1_reg = self.reg_param * torch.norm(
+                        pred_adj_matrix_probabilities, p=1
+                    )  # type: ignore
                     combined_loss = l1_reg + mean_loss
                 else:
                     combined_loss = mean_loss
@@ -146,9 +141,7 @@ class TrainNormal:
                 pred_collisions.append(pred_adj_matrix_probabilities)
                 true_collisions.append(true_graph_batch)
                 # batch_norm = torch.norm((true_state_batch - pred_state).view(mini_batch_size, -1), dim=1)
-                losses[
-                    storage_index : storage_index + mini_batch_size
-                ] = (
+                losses[storage_index : storage_index + mini_batch_size] = (
                     batch_loss.detach()
                 )  # / true_state_batch.view(mini_batch_size, -1).norm(dim=1)
 
