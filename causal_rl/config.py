@@ -1,7 +1,7 @@
-from typing import Literal
-import torch
 from pathlib import Path
+from typing import Literal
 
+import torch
 
 TOP_LEVEL = Path(__file__).parent.parent
 DATA = TOP_LEVEL / "data"

@@ -1,15 +1,15 @@
 """The causal environment interface."""
+
+import multiprocessing
+from contextlib import contextmanager
+from functools import partial
+from typing import Any, Dict, Tuple
+
 import numpy as np
 import torch
-import multiprocessing
-
-
-from contextlib import contextmanager
 from einops import rearrange
-from functools import partial
-from torch.utils.data.dataset import TensorDataset
 from torch.utils.data import DataLoader
-from typing import Tuple, Dict, Any
+from torch.utils.data.dataset import TensorDataset
 
 from causal_rl.config import DEVICE
 
@@ -40,6 +40,10 @@ class CausalEnv:
         """Step a causal environment forward."""
         raise NotImplementedError
 
+    def rollout(self, length: int) -> Tuple[np.ndarray, np.ndarray]:
+        """Return states (length, num_obj, obj_dim) and graphs (length, num_obj, num_obj)."""
+        raise NotImplementedError
+
     def generate_data(
         self,
         length: int,
@@ -47,17 +51,6 @@ class CausalEnv:
         num_sims: int = 1,
         num_process: int = 1,
         config_dict={},
-    ) -> DataLoader:
-        raise NotImplementedError
-
-    def graph_predictor_dataloader(
-        self,
-        length: int,
-        batch_size: int,
-        *args,
-        num_process: int = 1,
-        num_sims: int = 1,
-        **kwargs,
     ) -> DataLoader:
         raise NotImplementedError
 
@@ -142,18 +135,9 @@ class TrivialEnv(CausalEnv):
 
         return features, edges
 
-    def graph_predictor_dataloader(self, length: int, batch_size: int, num_process: int = 1, num_sims: int = 1) -> DataLoader:  # type: ignore
-
-        features, edges = self.generate_data(length, num_sims, num_process)
-
-        feat_train = torch.tensor(features, dtype=torch.float32).to(DEVICE)
-        edges_train = torch.tensor(edges, dtype=torch.float32).to(DEVICE)
-
-        train_data = TensorDataset(feat_train, edges_train)
-        train_data_loader = DataLoader(train_data, batch_size=batch_size)
-        return train_data_loader
-
-    def next_state_dataloader(self, length: int, batch_size: int, num_process: int = 1, num_sims: int = 1) -> DataLoader:  # type: ignore
+    def next_state_dataloader(
+        self, length: int, batch_size: int, num_process: int = 1, num_sims: int = 1
+    ) -> DataLoader:  # type: ignore
         features, edges = self.generate_data(length, num_sims, num_process)
 
         input_features = torch.tensor(features[:-1, :, :], dtype=torch.float32).to(

@@ -1,4 +1,4 @@
-from causal_rl import model, train, tracker, config
+from causal_rl import config, model, tracker, train
 from causal_rl.environments import nri_envs
 
 

@@ -1,5 +1,3 @@
-import datetime
-import os
 import time
 
 import torch
@@ -83,8 +81,8 @@ class ConsoleTracker(Tracker):
         try:
             dt = time.time() - self.last_time  # noqa
             self.last_time = time.time()
-            print(f"{i}  iterations-per-sec: {1/dt}")
-            print(f"{i}  samples-per-sec: {batch_size/dt}")
+            print(f"{i}  iterations-per-sec: {1 / dt}")
+            print(f"{i}  samples-per-sec: {batch_size / dt}")
         except AttributeError:
             self.last_time = time.time()
 

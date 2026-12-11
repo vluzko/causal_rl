@@ -1,9 +1,8 @@
-from .causal_env import CausalEnv, TrivialEnv, ConstantEnv
+from .causal_env import CausalEnv, ConstantEnv, TrivialEnv
 from .dense_env import Torus
-from .multi_typed import MultiTyped, WithTypes
 from .mujoco import Mujoco
+from .multi_typed import MultiTyped, WithTypes
 from .nri_envs import DenseEnv, HardSpheres
-
 
 env_map = {
     "constant": ConstantEnv,
