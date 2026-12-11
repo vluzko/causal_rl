@@ -1,4 +1,4 @@
-"""Record how objects are constructed, and rebuild them from JSON.
+"""Record how objects are constructed, and rebuild them from YAML.
 
 First-party classes are decorated with `configurable` and identified in files by bare
 class name, resolved through an explicit `Registry`. Third-party classes are constructed
@@ -12,11 +12,11 @@ import functools
 import importlib
 import inspect
 import itertools
-import json
-import subprocess
 from inspect import Parameter, Signature
 from pathlib import Path, PurePath
-from typing import Any
+from typing import Any, Self
+
+import yaml
 
 NODE = "_configurable_node"
 MARK = "_configurable_class"
@@ -27,9 +27,6 @@ ARGS = "__args__"
 KWARGS = "__kwargs__"
 TUPLE = "__tuple__"
 PATH = "__path__"
-COMMIT = "commit"
-MAIN_COMMIT = "main_commit"
-CONFIG = "config"
 RESERVED = {ID, TYPE, IMPORT, ARGS, KWARGS, TUPLE, PATH}
 
 _ids = itertools.count()
@@ -68,10 +65,7 @@ def build[T](cls: type[T], *args, **kwargs) -> T:
     tag = {IMPORT: import_paths(cls)}
     node = record(tag, signature, args, kwargs, False, cls.__name__)
     instance = cls(*args, **kwargs)
-    try:
-        object.__setattr__(instance, NODE, node)
-    except AttributeError, TypeError:
-        raise TypeError(f"cannot attach a config to a {cls.__name__}") from None
+    object.__setattr__(instance, NODE, node)
     return instance
 
 
@@ -85,67 +79,80 @@ class Registry:
 
     def register[T: type](self, cls: T) -> T:
         """Add a configurable class under its bare name; usable as a decorator."""
-        if cls.__dict__.get(MARK) is not cls:
-            raise TypeError(f"{cls.__name__} is not decorated with configurable")
-        if self.classes.setdefault(cls.__name__, cls) is not cls:
+        if self.classes.setdefault(cls.__name__, cls.__dict__[MARK]) is not cls:
             raise ValueError(f"two classes are named {cls.__name__}")
         return cls
 
 
-def config_of(instance: Any) -> dict:
-    """Return the JSON-ready description of how a recorded object was constructed."""
-    node = getattr(instance, NODE, None)
-    if node is None:
-        raise TypeError(f"{type(instance).__name__} was not recorded")
-    ranks = {node_id: rank for rank, node_id in enumerate(sorted(collect(node)))}
-    return renumber(node, ranks)
+class Config:
+    """Base for a top-level config: a configurable object that can rebuild itself.
+
+    Subclasses are decorated with `configurable` and list in `classes` every other
+    first-party class their descriptions may name.
+    """
+
+    classes: tuple[type, ...] = ()
+
+    def description(self) -> dict:
+        """Return the YAML-ready description of how this config was constructed."""
+        node = getattr(self, NODE)
+        ranks = {node_id: rank for rank, node_id in enumerate(sorted(collect(node)))}
+        return renumber(node, ranks)
+
+    @classmethod
+    def construct(cls, description: dict) -> Self:
+        """Build a config from its description, in the original construction order."""
+        registry = Registry(cls, *cls.classes)
+        nodes = collect(description)
+        built: dict[int, Any] = {}
+        for node_id in sorted(nodes):
+            node = nodes[node_id]
+            args = decode(node[ARGS], built)
+            kwargs = decode(node[KWARGS], built)
+            if TYPE in node:
+                built[node_id] = registry.classes[node[TYPE]](*args, **kwargs)
+            else:
+                built[node_id] = build(resolve_any(node[IMPORT]), *args, **kwargs)
+        return built[description[ID]]
+
+    @classmethod
+    def load(cls, path: Path) -> Self:
+        """Build a config from a YAML file written by `dump`."""
+        return cls.construct(yaml.safe_load(path.read_text()))
+
+    def dump(self, path: Path):
+        """Write this config's description to a YAML file."""
+        path.write_text(yaml.safe_dump(self.description(), sort_keys=False))
+
+    def override(self, overrides: dict[str, Any]) -> Self:
+        """Return a new config with keyword arguments at dotted paths replaced.
+
+        `module.lr` is the `lr` argument of the object passed as `module`. A list
+        replacing a tuple becomes a tuple, and a string replacing a path becomes a path.
+        """
+        description = self.description()
+        for path, value in overrides.items():
+            *parents, name = path.split(".")
+            target = description
+            for parent in parents:
+                target = target[KWARGS][parent]
+            old = target[KWARGS][name]
+            if isinstance(old, dict) and TUPLE in old and isinstance(value, list):
+                value = tuple(value)
+            if isinstance(old, dict) and PATH in old and isinstance(value, str):
+                value = Path(value)
+            for node in occurrences(description, target[ID]):
+                node[KWARGS][name] = encode(value, path)
+        return self.construct(description)
 
 
-def construct(config: dict, registry: Registry) -> Any:
-    """Rebuild an object from its description, in the original construction order."""
-    nodes = collect(config)
-    names = {node[TYPE] for node in nodes.values() if TYPE in node}
-    if missing := sorted(names - registry.classes.keys()):
-        raise KeyError(f"classes missing from the registry: {', '.join(missing)}")
-    built: dict[int, Any] = {}
-    for node_id in sorted(nodes):
-        node = nodes[node_id]
-        args = decode(node[ARGS], built)
-        kwargs = decode(node[KWARGS], built)
-        if TYPE in node:
-            built[node_id] = registry.classes[node[TYPE]](*args, **kwargs)
-        else:
-            built[node_id] = build(resolve_any(node[IMPORT]), *args, **kwargs)
-    return built[config[ID]]
-
-
-def dump(instance: Any, path: Path):
-    """Write the description of a recorded object to a JSON file."""
-    contents = {
-        COMMIT: commit_hash("HEAD"),
-        MAIN_COMMIT: commit_hash("main") or commit_hash("master"),
-        CONFIG: config_of(instance),
-    }
-    path.write_text(json.dumps(contents, indent=2))
-
-
-def load(path: Path, registry: Registry) -> Any:
-    """Rebuild an object from a JSON file written by `dump`."""
-    return construct(json.loads(path.read_text())[CONFIG], registry)
-
-
-def commit_hash(revision: str) -> str | None:
-    """Return the commit a revision of this repository points at, if there is one."""
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--verify", f"{revision}^{{commit}}"],
-            cwd=Path(__file__).parent,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError:
-        return None
-    return result.stdout.strip() if result.returncode == 0 else None
+def occurrences(value: Any, node_id: int) -> list[dict]:
+    """Find every copy of one constructor call in a description."""
+    children = value.values() if isinstance(value, dict) else value
+    if not isinstance(value, (dict, list)):
+        return []
+    found = [value] if isinstance(value, dict) and value.get(ID) == node_id else []
+    return found + [node for child in children for node in occurrences(child, node_id)]
 
 
 def record(
@@ -199,7 +206,7 @@ def record(
 
 
 def encode(value: Any, where: str) -> Any:
-    """Convert an argument to its JSON-ready form, rejecting unsupported types."""
+    """Convert an argument to its YAML-ready form, rejecting unsupported types."""
     node = getattr(value, NODE, None)
     if node is not None:
         return node
@@ -224,7 +231,7 @@ def encode(value: Any, where: str) -> Any:
 
 
 def decode(value: Any, built: dict[int, Any]) -> Any:
-    """Convert a JSON-ready argument back, substituting already-built objects."""
+    """Convert a YAML-ready argument back, substituting already-built objects."""
     if isinstance(value, list):
         return [decode(item, built) for item in value]
     if not isinstance(value, dict):
@@ -267,8 +274,7 @@ def renumber(value: Any, ranks: dict[int, int]) -> Any:
 def import_paths(cls: type) -> list[str]:
     """Return the shortest parent-package path exporting a class, then its defining path."""
     defining = f"{cls.__module__}.{cls.__qualname__}"
-    if not exports(defining, cls):
-        raise TypeError(f"{defining} cannot be imported, so it cannot be recorded")
+    resolve(defining)
     packages = cls.__module__.split(".")
     for depth in range(1, len(packages)):
         candidate = ".".join([*packages[:depth], cls.__qualname__])

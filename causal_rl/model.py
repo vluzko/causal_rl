@@ -8,6 +8,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from causal_rl import utils
+from causal_rl.configurable import configurable
 
 
 class LocalRepresentation(nn.Module):
@@ -30,7 +31,6 @@ class LocalRepresentation(nn.Module):
         Args:
             inputs: Tensor of shape (batch_size, num_objs, obj_dim)
         """
-        graph = self.graph_predictor(inputs)  # type: ignore
         raise NotImplementedError
 
     def losses(
@@ -40,6 +40,7 @@ class LocalRepresentation(nn.Module):
         raise NotImplementedError
 
 
+@configurable
 class GraphThenState(nn.Module):
     """Predict the graph from state, then the next state from state and predicted graph."""
 
@@ -82,6 +83,7 @@ class NaivePredictor(nn.Module):
         return output.view(batch_size, self.num_obj, self.obj_dim)
 
 
+@configurable
 class GraphAndMessages(LocalRepresentation):
     """A neural network that predicts existence and weight of edges."""
 
@@ -120,18 +122,21 @@ class GraphAndMessages(LocalRepresentation):
         final_layers.append(nn.Linear(final_widths[-1], self.obj_dim))
 
         self.final = nn.Sequential(*final_layers)
-        self.source_indices, self.target_indices = utils.state_to_source_sink_indices(
+        target_indices, source_indices = utils.state_to_source_sink_indices(
             self.num_obj
         )
+        self.register_buffer("target_indices", target_indices)
+        self.register_buffer("source_indices", source_indices)
 
     def forward(self, inputs: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return the adjacency matrix, entry (i, j) the influence of i on j, and the next state."""
         batch_size = inputs.shape[0]
         reshaped = inputs.view((-1, self.num_obj, self.obj_dim))
-        # Pair up source and target states
+        # Each row is a pair [target_node, source_node].
         paired_states = torch.cat(
-            (reshaped[:, self.source_indices], reshaped[:, self.target_indices]), dim=2
+            (reshaped[:, self.target_indices], reshaped[:, self.source_indices]), dim=2
         )
-        output = self.module(paired_states).squeeze()
+        output = self.module(paired_states)
 
         edges = torch.sigmoid(output[:, :, :1])
         messages = output[:, :, 1:]
@@ -149,7 +154,9 @@ class GraphAndMessages(LocalRepresentation):
         state_and_messages = torch.cat((inputs, aggregated), dim=2)
         output = self.final(state_and_messages.view(-1, self.obj_dim * 2))
 
-        return edges.squeeze(), output.view(batch_size, -1, self.obj_dim)
+        graph = edges.new_zeros(batch_size, self.num_obj, self.num_obj)
+        graph[:, self.source_indices, self.target_indices] = edges.squeeze(2)
+        return graph, output.view(batch_size, -1, self.obj_dim)
 
 
 class GumbelVAE(LocalRepresentation):

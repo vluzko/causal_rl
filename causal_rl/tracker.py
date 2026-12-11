@@ -33,7 +33,7 @@ class WandBTracker(Tracker):
                 wandb.run.name = config["name"]  # type: ignore
 
     def add_histogram(self, tag, data, i):
-        if type(data) == torch.Tensor:
+        if isinstance(data, torch.Tensor):
             data = data.cpu().detach()
         wandb.log({tag: wandb.Histogram(data)}, step=i)
 

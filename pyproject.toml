@@ -23,6 +23,7 @@ dependencies = [
     "networkx>=3.0",
     "numpy>=2.3",
     "pymunk>=6.4.0",
+    "pyyaml>=6.0.4",
     "scipy>=1.10.0",
     "torch>=2.0.0",
     "typer>=0.29.2",
@@ -32,6 +33,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.171.0",
     "pre-commit>=3.0.1",
     "pyright>=1.1.380",
     "pytest>=7.2.1",
@@ -68,4 +70,3 @@ typeCheckingMode = "basic"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["*_test.py"]
-
