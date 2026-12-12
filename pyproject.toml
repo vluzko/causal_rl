@@ -22,6 +22,7 @@ dependencies = [
     "matplotlib>=3.10",
     "networkx>=3.0",
     "numpy>=2.3",
+    "optuna>=5.1.0",
     "pymunk>=6.4.0",
     "pyyaml>=6.0.4",
     "scipy>=1.10.0",
