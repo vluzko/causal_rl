@@ -5,8 +5,6 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from causal_rl.configurable import configurable
-
 
 class Supervised(L.LightningModule):
     """Shared optimization and logging for supervised predictor training."""
@@ -33,7 +31,6 @@ class Supervised(L.LightningModule):
         return torch.optim.Adam(self.model.parameters(), lr=self.lr)
 
 
-@configurable
 class GraphAndNextState(Supervised):
     """Trains a model mapping state to (graph probabilities, next state) on next state alone.
 
@@ -57,7 +54,6 @@ class GraphAndNextState(Supervised):
         }
 
 
-@configurable
 class NextState(Supervised):
     """Trains a model mapping (state, true graph) to next state."""
 

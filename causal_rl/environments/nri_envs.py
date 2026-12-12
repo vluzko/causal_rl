@@ -13,7 +13,6 @@ from torch.utils.data import DataLoader
 from torch.utils.data.dataset import TensorDataset
 
 from causal_rl.config import DATA, DEVICE
-from causal_rl.configurable import configurable
 from causal_rl.environments import CausalEnv
 
 
@@ -136,7 +135,6 @@ class NRISimPhysics(CausalEnv):
         return train_data_loader
 
 
-@configurable
 class HardSpheres(NRISimPhysics):
     num_dim = 4
     obj_dim = 4
@@ -325,7 +323,6 @@ class HardSpheres(NRISimPhysics):
         return locs, vels, edges
 
 
-@configurable
 class DenseEnv(NRISimPhysics):
     """An environment with fairly dense causal graphs"""
 

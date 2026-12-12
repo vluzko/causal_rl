@@ -8,7 +8,6 @@ from torch import nn
 from torch.nn import functional as F
 
 from causal_rl import utils
-from causal_rl.configurable import configurable
 
 
 class LocalRepresentation(nn.Module):
@@ -40,7 +39,6 @@ class LocalRepresentation(nn.Module):
         raise NotImplementedError
 
 
-@configurable
 class GraphThenState(nn.Module):
     """Predict the graph from state, then the next state from state and predicted graph."""
 
@@ -83,7 +81,6 @@ class NaivePredictor(nn.Module):
         return output.view(batch_size, self.num_obj, self.obj_dim)
 
 
-@configurable
 class GraphAndMessages(LocalRepresentation):
     """A neural network that predicts existence and weight of edges."""
 
