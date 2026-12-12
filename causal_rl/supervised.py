@@ -45,7 +45,7 @@ class GraphAndNextState(Supervised):
         state, graph, next_state = batch
         predicted_graph, predicted_state = self.model(state)
         state_loss = F.mse_loss(predicted_state, next_state)
-        graph_l1 = predicted_graph.abs().mean()
+        graph_l1 = predicted_graph.abs().sum()
         return {
             "loss": state_loss + self.reg_param * graph_l1,
             "state_loss": state_loss,

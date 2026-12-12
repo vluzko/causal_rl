@@ -9,6 +9,7 @@ import lightning as L
 import typer
 import yaml
 from lightning.pytorch.loggers import Logger, WandbLogger
+from lightning.pytorch.profilers import SimpleProfiler
 
 from causal_rl.callbacks import default_callbacks
 from causal_rl.configurable import Config, Value, with_names
@@ -19,6 +20,7 @@ from causal_rl.model import GraphAndMessages, GraphThenState
 from causal_rl.state_predictor import WeightedPredictor
 from causal_rl.supervised import GraphAndNextState, NextState
 
+PROFILE = "profile"
 REGISTRY: Mapping[str, type] = {
     "CausalDataModule": CausalDataModule,
     "GraphAndNextState": GraphAndNextState,
@@ -72,7 +74,7 @@ def main(
         default_root_dir=built["save_dir"] or mkdtemp(),
         logger=logger,
         callbacks=list(default_callbacks(named)),
-        profiler="simple",
+        profiler=SimpleProfiler(filename=PROFILE),
     )
     for run_logger in trainer.loggers:
         run_logger.log_hyperparams(named)
