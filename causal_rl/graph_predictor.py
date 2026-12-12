@@ -9,7 +9,6 @@ from torch import nn
 from torch.nn import functional as F
 
 from causal_rl import utils
-from causal_rl.configurable import configurable
 
 
 class CDAGPredictor(nn.Module):
@@ -442,7 +441,6 @@ class MLPBase(nn.Module):
         return self.model(inputs)
 
 
-@configurable
 class DenseNetNoDiag(CDAGPredictor):
     """A dense net graph predictor that does not force the diagonal to be non-zero"""
 

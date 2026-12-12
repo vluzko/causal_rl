@@ -6,7 +6,7 @@ from typing import Any
 
 import lightning as L
 
-from causal_rl.configurable import Config
+from causal_rl.configurable import Value
 
 COMMIT = "commit"
 MAIN_COMMIT = "main_commit"
@@ -44,8 +44,8 @@ def trunk_commit() -> str | None:
 class StoreConfig(L.Callback):
     """Stores the run's config and the code's commits in every checkpoint."""
 
-    def __init__(self, config: Config):
-        self.config = config.description()
+    def __init__(self, config: Value):
+        self.config = config
         self.commit = commit_hash()
         self.main_commit = trunk_commit()
 
@@ -55,6 +55,6 @@ class StoreConfig(L.Callback):
         checkpoint[CONFIG] = self.config
 
 
-def default_callbacks(config: Config) -> tuple[L.Callback, ...]:
-    """Return the callbacks every run of the given config gets."""
+def default_callbacks(config: Value) -> tuple[L.Callback, ...]:
+    """Return the callbacks every run gets, given its config with targets by name."""
     return (StoreConfig(config),)

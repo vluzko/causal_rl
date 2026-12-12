@@ -15,12 +15,26 @@ from causal_rl.train_graph import main as train
 def main():
     """Train one config once per size, logging each run to wandb."""
     batch_size = 32
-    env = HardSpheres(num_obj=5, width=100)
-    data = CausalDataModule(
-        env, length=1001, num_train=1, num_val=1, batch_size=batch_size
+    config = TrainGraph(
+        {
+            "data": {
+                "_target_": CausalDataModule,
+                "env": {"_target_": HardSpheres, "num_obj": 5, "width": 100},
+                "length": 1001,
+                "num_train": 1,
+                "num_val": 1,
+                "batch_size": batch_size,
+            },
+            "module": {
+                "_target_": GraphAndNextState,
+                "model": {"_target_": GraphAndMessages, "num_obj": 5, "obj_dim": 4},
+                "lr": 0.1,
+            },
+            "max_epochs": 1,
+            "seed": 0,
+            "save_dir": None,
+        }
     )
-    module = GraphAndNextState(GraphAndMessages(5, env.obj_dim), lr=0.1)
-    config = TrainGraph(data, module, max_epochs=1)
     for width, num_obj in ((100, 5), (250, 15), (500, 25)):
         overrides = {
             "data.env.width": width,

@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import Any
+from typing import Any, Mapping, TypedDict
 
 import lightning as L
 import typer
@@ -11,16 +11,37 @@ import yaml
 from lightning.pytorch.loggers import Logger, WandbLogger
 
 from causal_rl.callbacks import default_callbacks
-from causal_rl.configurable import Config, configurable
+from causal_rl.configurable import Config, Value, with_names
 from causal_rl.datamodule import CausalDataModule
 from causal_rl.environments.nri_envs import DenseEnv, HardSpheres
 from causal_rl.graph_predictor import DenseNetNoDiag
 from causal_rl.model import GraphAndMessages, GraphThenState
 from causal_rl.state_predictor import WeightedPredictor
-from causal_rl.supervised import GraphAndNextState, NextState, Supervised
+from causal_rl.supervised import GraphAndNextState, NextState
+
+REGISTRY: Mapping[str, type] = {
+    "CausalDataModule": CausalDataModule,
+    "GraphAndNextState": GraphAndNextState,
+    "NextState": NextState,
+    "GraphThenState": GraphThenState,
+    "GraphAndMessages": GraphAndMessages,
+    "DenseNetNoDiag": DenseNetNoDiag,
+    "WeightedPredictor": WeightedPredictor,
+    "HardSpheres": HardSpheres,
+    "DenseEnv": DenseEnv,
+}
 
 
-@configurable
+class TrainGraphDict(TypedDict):
+    """The keys of a supervised training run's config."""
+
+    data: Mapping[str, Value]
+    module: Mapping[str, Value]
+    max_epochs: int
+    seed: int
+    save_dir: str | None
+
+
 class TrainGraph(Config):
     """Everything that defines one supervised training run.
 
@@ -28,31 +49,7 @@ class TrainGraph(Config):
     unless the logger has a directory of its own.
     """
 
-    classes = (
-        CausalDataModule,
-        GraphAndNextState,
-        NextState,
-        GraphThenState,
-        GraphAndMessages,
-        DenseNetNoDiag,
-        WeightedPredictor,
-        HardSpheres,
-        DenseEnv,
-    )
-
-    def __init__(
-        self,
-        data: CausalDataModule,
-        module: Supervised,
-        max_epochs: int = 10,
-        seed: int = 0,
-        save_dir: Path | None = None,
-    ):
-        self.save_dir = save_dir
-        self.data = data
-        self.module = module
-        self.max_epochs = max_epochs
-        self.seed = seed
+    config: TrainGraphDict
 
 
 def main(
@@ -60,27 +57,27 @@ def main(
     accelerator: str = "auto",
     logger: Logger | Iterable[Logger] | bool | None = True,
     overrides: dict[str, Any] | None = None,
-) -> TrainGraph:
-    """Apply overrides, seed, rebuild every object in the config, and train.
+) -> dict[str, Any]:
+    """Apply overrides, seed, build every object in the config, and train.
 
-    Returns the rebuilt config, and logs its description to every logger.
+    Returns the built config, and logs the config with targets by name to every logger.
     """
     config = config.override(overrides or {})
-    description = config.description()
-    L.seed_everything(config.seed)
-    config = config.construct(description)
+    named = with_names(config.config, REGISTRY)
+    L.seed_everything(config.config["seed"])
+    built = config.construct()
     trainer = L.Trainer(
-        max_epochs=config.max_epochs,
+        max_epochs=built["max_epochs"],
         accelerator=accelerator,
-        default_root_dir=config.save_dir or Path(mkdtemp()),
+        default_root_dir=built["save_dir"] or mkdtemp(),
         logger=logger,
-        callbacks=list(default_callbacks(config)),
+        callbacks=list(default_callbacks(named)),
         profiler="simple",
     )
     for run_logger in trainer.loggers:
-        run_logger.log_hyperparams(description)
-    trainer.fit(config.module, config.data)
-    return config
+        run_logger.log_hyperparams(named)
+    trainer.fit(built["module"], built["data"])
+    return built
 
 
 def parse_overrides(arguments: list[str]) -> dict[str, Any]:
@@ -95,11 +92,12 @@ def parse_overrides(arguments: list[str]) -> dict[str, Any]:
     return overrides
 
 
-EXTRA_ARGUMENTS = {"allow_extra_args": True, "ignore_unknown_options": True}
 app = typer.Typer()
 
 
-@app.command(context_settings=EXTRA_ARGUMENTS)
+@app.command(
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True}
+)
 def run(
     context: typer.Context,
     config: Path,
@@ -113,7 +111,7 @@ def run(
     """
     logger = WandbLogger(project=project, save_dir=mkdtemp())
     overrides = parse_overrides(context.args)
-    main(TrainGraph.load(config), accelerator, logger, overrides)
+    main(TrainGraph.load(config, REGISTRY), accelerator, logger, overrides)
     logger.experiment.finish()
 
 
